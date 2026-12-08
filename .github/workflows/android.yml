@@ -61,7 +61,7 @@ jobs:
         run: npm run tauri android init
 
       - name: Build Android APK (debug)
-        run: npm run tauri android build -- --apk true --debug
+        run: npm run tauri android build -- --apk --debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
