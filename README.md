@@ -106,6 +106,19 @@ STRIX can load local plugins from:
 
 This is **not** compatible with Obsidian's plugin API.
 
+## Mobile version
+
+- **UI:** The app includes a mobile-responsive layout (small-screen navigation, stacked editor/preview). This improves usability on mobile-sized screens.
+- **Native mobile (Tauri):** Android/iOS scaffolding is supported by Tauri, but native mobile builds require platform toolchains.
+  - **Android:** install Android Studio + SDK/NDK + platform-tools, set `ANDROID_HOME`/`NDK_HOME`, add Rust targets, then run:
+    ```bash
+    rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+    npm run tauri android init
+    npm run tauri android dev
+    ```
+  - **iOS:** requires macOS + Xcode (`npm run tauri ios init`).
+- **Current status:** Native mobile package was **not built in this environment** because Android SDK/NDK are not configured here (and iOS requires macOS). Desktop Windows release is available.
+
 ## Scope notes
 
 This project implements core Obsidian-like features in a practical MVP scope:
