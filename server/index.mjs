@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const PORT = Number(process.env.PORT || 8787);
+const HOST = process.env.HOST || '127.0.0.1';
 const DATA_DIR = path.join(process.cwd(), 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -65,9 +66,10 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`STRIX server running on http://localhost:${PORT}`);
-  console.log(`- Sync push: POST http://localhost:${PORT}/sync/push`);
-  console.log(`- Sync pull: GET  http://localhost:${PORT}/sync/pull?vault=NAME`);
-  console.log(`- Collab WS: ws://localhost:${PORT}/collab`);
+server.listen(PORT, HOST, () => {
+  console.log(`STRIX server running on http://${HOST}:${PORT}`);
+  console.log(`- Sync push: POST http://${HOST}:${PORT}/sync/push`);
+  console.log(`- Sync pull: GET  http://${HOST}:${PORT}/sync/pull?vault=NAME`);
+  console.log(`- Collab WS: ws://${HOST}:${PORT}/collab`);
+  console.log('Safety: bound to localhost by default. Set HOST=0.0.0.0 only on trusted networks.');
 });
