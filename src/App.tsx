@@ -49,6 +49,7 @@ export default function App() {
   const [paletteQuery, setPaletteQuery] = useState('');
   const [bookmarks, setBookmarks] = useState<string[]>([]);
   const [rightOpen, setRightOpen] = useState(true);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const saveTimer = useRef<number | null>(null);
   const [canvasData, setCanvasData] = useState<Record<string, CanvasData>>({});
   const [plugins, setPlugins] = useState<{name:string; path:string; enabled:boolean; manifest?:any; error?:string}[]>([]);
@@ -131,15 +132,17 @@ export default function App() {
 
   function openTab(kind: TabKind, title: string, path?: string) {
     const existing = tabs.find(t => t.kind === kind && (path ? t.path === path : t.title === title));
-    if (existing) { setActiveTabId(existing.id); return existing; }
+    if (existing) { setActiveTabId(existing.id); setMobileNavOpen(false); return existing; }
     const t: Tab = { id: uid(), kind, title, path };
     setTabs(prev => [...prev, t]);
     setActiveTabId(t.id);
+    setMobileNavOpen(false);
     return t;
   }
 
   async function openFile(entry: FileEntry) {
     if (entry.is_dir) return;
+    setMobileNavOpen(false);
     if (isImage(entry.path)) {
       openTab('note', entry.name, entry.path);
       // images are shown via a simple placeholder message in editor; preview handled in main view
@@ -862,10 +865,11 @@ export default function App() {
           <span className="vault-name" title={vaultPath || 'No vault opened'}>{vaultPath ? fileName(vaultPath) : 'No vault opened'}</span>
         </div>
         <div className="titlebar-actions">
+          <button className="small ghost mobile-only" onClick={() => setMobileNavOpen(v => !v)}>{mobileNavOpen ? 'Close' : 'Menu'}</button>
           <button className="small ghost" onClick={chooseVault}>Open Vault</button>
           <button className="small" onClick={createNewNote}>+ Note</button>
-          <button className="small" onClick={openDailyNote}>Daily Note</button>
-          <button className="small" onClick={() => { setPaletteQuery(''); setShowPalette(true); }}>Command <span className="kbd" style={{marginLeft:6}}>Ctrl+P</span></button>
+          <button className="small" onClick={openDailyNote}>Daily</button>
+          <button className="small" onClick={() => { setPaletteQuery(''); setShowPalette(true); }}>Command</button>
           <span className="sep" />
           <button className="small ghost" onClick={() => openTab('graph', 'Graph')}>Graph</button>
           <button className="small ghost" onClick={() => openTab('canvas', 'Canvas')}>Canvas</button>
@@ -875,12 +879,13 @@ export default function App() {
           <button className="small ghost" onClick={() => openTab('plugins', 'Plugins')}>Plugins</button>
           <span className="sep" />
           <button className="small ghost" onClick={() => openTab('settings', 'Settings')}>Settings</button>
-          <button className="small ghost" onClick={() => setRightOpen(v => !v)}>{rightOpen ? 'Hide Panel' : 'Panel'}</button>
+          <button className="small ghost desktop-only" onClick={() => setRightOpen(v => !v)}>{rightOpen ? 'Hide Panel' : 'Panel'}</button>
         </div>
       </div>
 
       <div className="workspace">
-        <aside className="sidebar">
+        {mobileNavOpen && <button className="mobile-nav-backdrop" aria-label="Close menu" onClick={() => setMobileNavOpen(false)} />}
+        <aside className={`sidebar ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="sidebar-tabs">
             {(['files','search','tags','bookmarks','plugins'] as SideTab[]).map(t => (
               <button key={t} className={sideTab===t?'active':''} onClick={() => setSideTab(t)}>{t[0].toUpperCase()+t.slice(1)}</button>
