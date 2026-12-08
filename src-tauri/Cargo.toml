@@ -1,6 +1,6 @@
-[package]
+﻿[package]
 name = "strix"
-version = "0.1.0"
+version = "0.2.0"
 description = "STRIX - Local-first desktop knowledge workspace"
 authors = ["STRIX Contributors"]
 edition = "2024"
