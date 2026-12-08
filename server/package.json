@@ -1,0 +1,14 @@
+{
+  "name": "strix-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local sync/collaboration server for STRIX",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}
