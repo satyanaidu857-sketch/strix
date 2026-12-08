@@ -621,7 +621,7 @@ export default function App() {
   const activeIsImage = !!activePath && isImage(activePath);
   const noteTitle = activeTab?.kind === 'note' && activePath ? baseName(activePath) : (activeTab?.title || 'Untitled note');
 
-  function openSettings(tab: SettingsTab = 'Settings') { setSettingsTab(tab); openTab('settings', 'Settings'); }
+  function openSettings(tab: SettingsTab = 'Settings') { setSettingsTab(tab); setViewMode('write'); openTab('settings', 'Settings'); }
 
   const mainView = () => {
     if (viewMode === 'graph' || activeTab?.kind === 'graph') {
