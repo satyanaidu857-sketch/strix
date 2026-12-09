@@ -69,6 +69,7 @@ export type AppSettings = {
   dailyNotesFolder: string;
   templatesFolder: string;
   syncServerUrl: string;
+  syncToken: string;
   collabServerUrl: string;
   publishDir: string;
   autoSaveMs: number;

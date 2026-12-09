@@ -1,9 +1,36 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, baseName, fileName, isCanvas, isImage, isMarkdown, joinPath, parentDir } from './lib/api';
 import { loadSettings, saveSettings, defaultSettings } from './lib/store';
 import { renderMarkdown, extractHeadings } from './lib/markdown';
-import { buildBacklinks, buildIndex, flattenFiles, resolveWikiLink } from './lib/indexer';
+import { allTags, buildBacklinks, buildIndex, flattenFiles, resolveWikiLink } from './lib/indexer';
+import {
+  hasCapability,
+  importPluginModule,
+  starterPlugin,
+  validateManifest,
+  type PluginApi,
+  type PluginCapability,
+  type PluginCommand,
+  type PluginManifest,
+} from './lib/plugins';
+import {
+  buildSyncPayload,
+  normalizeServerUrl,
+  planPull,
+  relativeVaultPath,
+  syncHeaders,
+  type SyncFile,
+} from './lib/sync';
 import type { AppSettings, CanvasData, FileEntry, SearchHit, Tab, TabKind } from './lib/types';
+import Sky from './components/Sky';
+import Constellation from './components/Constellation';
+import FileTree from './components/FileTree';
+import GraphView from './components/GraphView';
+import CommandPalette, { type PaletteCommand } from './components/CommandPalette';
+import EditorPane from './components/EditorPane';
+import PointerFX from './components/PointerFX';
+import Intro from './components/Intro';
+import type { CodeEditorHandle } from './components/CodeEditor';
 
 type SideTab = 'files' | 'search' | 'tags' | 'bookmarks' | 'plugins';
 type ViewMode = 'write' | 'graph' | 'canvas';
@@ -14,96 +41,6 @@ function nowIsoDate() { const d = new Date(); const p = (n: number) => String(n)
 function normalizeName(s: string) { return s.replace(/\.md$/i, '').trim(); }
 const EMPTY_CANVAS: CanvasData = { nodes: [], edges: [] };
 
-function Sky() {
-  const stars = useMemo(() => Array.from({ length: 40 }, (_, i) => {
-    const x = (i * 37) % 100;
-    const y = (i * 53 + 13) % 100;
-    const dur = 2 + ((i * 17) % 29) / 10;
-    const delay = ((i * 11) % 40) / 10;
-    const size = 2 + ((i % 3) === 0 ? 1 : 0);
-    return { i, x, y, dur, delay, size };
-  }), []);
-  return (
-    <div className="sky" aria-hidden="true">
-      <div className="aurora violet" />
-      <div className="aurora teal" />
-      <div className="aurora pink" />
-      <div className="stars">
-        {stars.map(s => (
-          <span key={s.i} className="star" style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.size, height: s.size, ['--dur' as any]: `${s.dur.toFixed(2)}s`, ['--delay' as any]: `${s.delay.toFixed(2)}s` }} />
-        ))}
-      </div>
-      <div className="shooting-star" />
-    </div>
-  );
-}
-
-function Constellation({ nodes, activePath, onOpen }: { nodes: {id:string;label:string}[]; activePath: string | null; onOpen:(p:string)=>void; }) {
-  const center = nodes.find(n => n.id === activePath) || nodes[0];
-  const linked = nodes.filter(n => n.id !== center?.id).slice(0, 3);
-  const pos = [
-    { x: 102, y: 96 },
-    { x: 300, y: 118 },
-    { x: 255, y: 318 },
-  ];
-  return (
-    <svg className="graph-float" viewBox="0 0 380 400" width="100%" height="100%" role="img" aria-label="Constellation graph">
-      <defs>
-        <radialGradient id="goldGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#FFB547" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#FFB547" stopOpacity="0" />
-        </radialGradient>
-        <filter id="softGlow"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-      </defs>
-      <g className="orbit">
-        <circle cx="190" cy="200" r="138" fill="none" stroke="#6A6FA8" strokeWidth="1" strokeDasharray="4 8" opacity="0.7" />
-        <circle cx="328" cy="200" r="4" fill="#00E0F0" />
-        <circle cx="86" cy="292" r="3.5" fill="#FF7FBB" />
-      </g>
-      {linked.map((n, i) => {
-        const p = pos[i];
-        return (
-          <g key={n.id}>
-            <line x1="190" y1="182" x2={p.x} y2={p.y} stroke="#7C86C9" strokeWidth="1.2" opacity="0.7" />
-            <line className="flow-link" x1="190" y1="182" x2={p.x} y2={p.y} stroke="#B4AAFF" strokeWidth="1.6" strokeLinecap="round" opacity="0.9" style={{animationDelay: `${-i}s`}} />
-          </g>
-        );
-      })}
-      {linked.map((n, i) => {
-        const p = pos[i];
-        return (
-          <g key={n.id} onClick={() => onOpen(n.id)} style={{cursor:'pointer'}}>
-            <circle cx={p.x} cy={p.y} r="13" fill="#262A63" stroke="#8B7CFF" strokeWidth="2" />
-            <circle cx={p.x} cy={p.y} r="4" fill="#8B7CFF" />
-            <text x={p.x} y={p.y - 24} textAnchor="middle" fill="#C9CCF0" fontSize="11" fontFamily="Instrument Sans, sans-serif">{n.label.slice(0, 22)}</text>
-          </g>
-        );
-      })}
-      <circle className="gold-ripple" cx="190" cy="182" r="18" fill="none" stroke="#FFB547" strokeWidth="1.5" />
-      <circle cx="190" cy="182" r="28" fill="url(#goldGlow)" opacity="0.9" />
-      <circle cx="190" cy="182" r="18" fill="#3A2A3A" stroke="#FFB547" strokeWidth="2.5" filter="url(#softGlow)" />
-      <circle cx="190" cy="182" r="6" fill="#FFB547" />
-      <text x="190" y="224" textAnchor="middle" fill="#F3F1FF" fontSize="12" fontWeight="600" fontFamily="Instrument Sans, sans-serif">{(center?.label || 'No note').slice(0, 24)}</text>
-    </svg>
-  );
-}
-
-function FileTree({ entries, activePath, onOpen, onToggle, expanded, level = 0 }: {
-  entries: FileEntry[]; activePath: string | null; onOpen: (e: FileEntry) => void; onToggle: (p: string) => void; expanded: Record<string, boolean>; level?: number;
-}) {
-  return <div>
-    {entries.map(e => {
-      const isOpen = !!expanded[e.path];
-      return <div key={e.path}>
-        <div className={`nav-item ${activePath === e.path ? 'active' : ''}`} style={{ paddingLeft: 10 + level * 14 }} onClick={() => e.is_dir ? onToggle(e.path) : onOpen(e)} title={e.path}>
-          {!e.is_dir && activePath === e.path ? <span className="dot gold" /> : <span className="nav-icon">{e.is_dir ? (isOpen ? '▾' : '▸') : (isCanvas(e.path) ? '◇' : isImage(e.path) ? '▣' : '•')}</span>}
-          <span className="nav-text">{e.name}</span>
-        </div>
-        {e.is_dir && isOpen && e.children && <FileTree entries={e.children} activePath={activePath} onOpen={onOpen} onToggle={onToggle} expanded={expanded} level={level + 1} />}
-      </div>;
-    })}
-  </div>;
-}
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
@@ -120,17 +57,22 @@ export default function App() {
   const [status, setStatus] = useState('Ready.');
   const [statusKind, setStatusKind] = useState<'ok' | 'error' | ''>('');
   const [showPalette, setShowPalette] = useState(false);
-  const [paletteQuery, setPaletteQuery] = useState('');
   const [bookmarks, setBookmarks] = useState<string[]>([]);
   const [rightOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('write');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('Settings');
   const [published, setPublished] = useState(false);
-  const [showPreview, setShowPreview] = useState(true);
+  const [showPreview, setShowPreview] = useState(false);
   const saveTimer = useRef<number | null>(null);
+  const editorRef = useRef<CodeEditorHandle | null>(null);
+  const pluginEvents = useRef<Record<'save' | 'open', Set<(path: string) => void>>>({
+    save: new Set(),
+    open: new Set(),
+  });
   const [canvasData, setCanvasData] = useState<Record<string, CanvasData>>({});
-  const [plugins, setPlugins] = useState<{name:string; path:string; enabled:boolean; manifest?:any; error?:string}[]>([]);
+  const [plugins, setPlugins] = useState<{ name: string; path: string; manifest?: PluginManifest; error?: string }[]>([]);
+  const [pluginCommands, setPluginCommands] = useState<PluginCommand[]>([]);
   const [collabText, setCollabText] = useState('');
   const [collabLog, setCollabLog] = useState<string[]>([]);
   const [syncLog, setSyncLog] = useState<string[]>([]);
@@ -151,6 +93,17 @@ export default function App() {
   const isDirty = !!activePath && activeContent !== activeSaved;
   const noteExists = useCallback((name: string) => !!resolveWikiLink(name, index), [index]);
   const rendered = useMemo(() => renderMarkdown(activeContent, noteExists), [activeContent, noteExists]);
+  const noteNames = useMemo(() => index.map((n) => n.name), [index]);
+  const tagNames = useMemo(() => allTags(index).map((t) => t.tag), [index]);
+  const linkCount = useMemo(() => (activeContent.match(/\[\[[^\]]+\]\]/g) || []).length, [activeContent]);
+
+  // Refs let plugin callbacks and autosave timers read the latest state.
+  const activePathRef = useRef<string | null>(null);
+  const contentsRef = useRef<Record<string, string>>({});
+  const mdFilesRef = useRef<FileEntry[]>([]);
+  activePathRef.current = activePath;
+  contentsRef.current = contents;
+  mdFilesRef.current = mdFiles;
 
   const logStatus = (msg: string, kind: 'ok' | 'error' | '' = '') => { setStatus(msg); setStatusKind(kind); };
   const persistSettings = useCallback(async (next: AppSettings) => { setSettings(next); await saveSettings(next); }, []);
@@ -223,6 +176,7 @@ export default function App() {
     }
     openTab('note', baseName(entry.path), entry.path);
     setViewMode('write');
+    for (const fn of pluginEvents.current.open) { try { fn(entry.path); } catch { /* plugin errors are isolated */ } }
     if (contents[entry.path] === undefined) {
       try {
         const raw = await api.readNote(entry.path);
@@ -260,7 +214,12 @@ export default function App() {
 
   async function saveFile(path: string, content?: string) {
     const c = content ?? contents[path] ?? '';
-    try { await api.writeNote(path, c); setSavedContents(prev => ({ ...prev, [path]: c })); logStatus(`Saved ${fileName(path)}`, 'ok'); }
+    try {
+      await api.writeNote(path, c);
+      setSavedContents(prev => ({ ...prev, [path]: c }));
+      for (const fn of pluginEvents.current.save) { try { fn(path); } catch { /* plugin errors are isolated */ } }
+      logStatus(`Saved ${fileName(path)}`, 'ok');
+    }
     catch (e: any) { logStatus(`Save failed: ${e}`, 'error'); }
   }
 
@@ -374,8 +333,8 @@ export default function App() {
   }
   useEffect(() => { (async () => { if (!vaultPath) return; try { await ensureWelcome(vaultPath); await refreshVault(vaultPath); } catch {} })(); }, [vaultPath]);
 
-  const commands = useMemo(() => {
-    const base = [
+  const commands: PaletteCommand[] = useMemo(() => {
+    const base: PaletteCommand[] = [
       { name: 'Open Vault', hint: 'Choose a local folder', run: chooseVault },
       { name: 'New Note', hint: 'Create markdown note', run: createNewNote },
       { name: 'New Folder', hint: 'Create folder', run: createNewFolder },
@@ -385,27 +344,31 @@ export default function App() {
       { name: 'Delete Current', hint: 'Delete active file', run: deleteActive },
       { name: 'Daily Note', hint: 'Open/create today note', run: openDailyNote },
       { name: 'Insert Template', hint: 'Insert into current note', run: insertTemplate },
-      { name: 'Toggle Preview', hint: 'Show/hide markdown preview', run: () => setShowPreview(v => !v) },
+      { name: 'Toggle Preview', hint: 'Markdown preview / editor', run: () => setShowPreview((v) => !v) },
       { name: 'Toggle Theme', hint: 'Dark/light', run: () => persistSettings({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' }) },
-      { name: 'Open Graph', hint: 'Knowledge graph view', run: () => { openTab('graph', 'Graph'); setViewMode('graph'); } },
+      { name: 'Open Graph', hint: 'Interactive knowledge graph', run: () => { openTab('graph', 'Graph'); setViewMode('graph'); } },
       { name: 'Open Canvas', hint: 'Canvas view', run: () => { openTab('canvas', 'Canvas'); setViewMode('canvas'); } },
       { name: 'Open Settings', hint: 'App settings', run: () => { openTab('settings', 'Settings'); setSettingsTab('Settings'); } },
       { name: 'Refresh Vault', hint: 'Reload files', run: () => refreshVault() },
     ];
-    const noteCmds = mdFiles.slice(0, 200).map(f => ({ name: `Open: ${baseName(f.path)}`, hint: f.path.replace(vaultPath || '', ''), run: () => openByPath(f.path) }));
-    return [...base, ...noteCmds];
-  }, [mdFiles, activePath, settings, vaultPath, contents, savedContents, tabs]);
-  const filteredCommands = useMemo(() => {
-    const q = paletteQuery.toLowerCase().trim();
-    if (!q) return commands.slice(0, 30);
-    return commands.filter(c => c.name.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)).slice(0, 40);
-  }, [commands, paletteQuery]);
+    const noteCmds: PaletteCommand[] = mdFiles.slice(0, 300).map((f) => ({
+      name: `Open: ${baseName(f.path)}`,
+      hint: f.path.replace(vaultPath || '', '').replace(/^[/\\]/, ''),
+      run: () => openByPath(f.path),
+    }));
+    const pluginCmds: PaletteCommand[] = pluginCommands.map((c) => ({
+      name: c.title,
+      hint: 'Plugin command',
+      run: c.run,
+    }));
+    return [...base, ...noteCmds, ...pluginCmds];
+  }, [mdFiles, activePath, settings, vaultPath, contents, savedContents, tabs, pluginCommands]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteQuery(''); setShowPalette(v => !v); }
-      if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); setPaletteQuery(''); setShowPalette(v => !v); }
+      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setShowPalette(v => !v); }
+      if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); setShowPalette(v => !v); }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (activePath) void saveFile(activePath); }
       if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); void chooseVault(); }
       if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); void createNewNote(); }
@@ -421,17 +384,6 @@ export default function App() {
     const tag = (e.target as HTMLElement).closest('[data-tag]') as HTMLElement | null;
     if (tag) { const t = tag.getAttribute('data-tag'); if (t) { setSideTab('search'); setQuery(`#${t}`); void doSearch(`#${t}`); } }
   }
-
-  // Graph data for full graph view
-  const graph = useMemo(() => {
-    const nodes = index.map((n) => ({ id: n.path, label: n.name, x: 0, y: 0, links: n.links }));
-    const byLower = new Map(index.map(n => [n.name.toLowerCase(), n.path]));
-    const edges: { from: string; to: string }[] = [];
-    for (const n of index) for (const l of n.links) { const to = byLower.get(l.toLowerCase()); if (to) edges.push({ from: n.path, to }); }
-    const cx = 520, cy = 340, r = Math.max(140, Math.min(320, nodes.length * 18));
-    nodes.forEach((n, i) => { const a = (i / Math.max(1, nodes.length)) * Math.PI * 2; n.x = cx + Math.cos(a) * r; n.y = cy + Math.sin(a) * r; });
-    return { nodes, edges };
-  }, [index]);
 
   const graphNodesForPanel = useMemo(() => {
     const active = activePath ? index.find(n => n.path === activePath) : index[0];
@@ -461,40 +413,83 @@ export default function App() {
   function removeCanvasNode(path: string, id: string) { const c = getCanvas(path); updateCanvas(path, { ...c, nodes: c.nodes.filter(n => n.id !== id), edges: c.edges.filter(e => e.fromNode !== id && e.toNode !== id) }); }
   function addCanvasEdge(path: string) { const c = getCanvas(path); if (c.nodes.length < 2) return; updateCanvas(path, { ...c, edges: [...c.edges, { id: uid(), fromNode: c.nodes[c.nodes.length - 2].id, toNode: c.nodes[c.nodes.length - 1].id, label: '' }] }); }
 
-  // Plugins
+  // Plugins (v2 API: validated manifests, capabilities, sandboxed module load)
   async function loadPlugins() {
     if (!vaultPath) return;
     const dir = joinPath(vaultPath, '.strix', 'plugins');
+    const commands: PluginCommand[] = [];
+    const loaded: { name: string; path: string; manifest?: PluginManifest; error?: string }[] = [];
     try {
       await api.createFolder(dir);
       const list = await api.listVault(dir);
-      const folders = list.filter(e => e.is_dir);
-      const loaded: any[] = [];
-      for (const f of folders) {
+      for (const f of list.filter((e) => e.is_dir)) {
         const manifestPath = joinPath(f.path, 'manifest.json');
-        let manifest: any = undefined;
-        try { if (await api.pathExists(manifestPath)) manifest = JSON.parse(await api.readNote(manifestPath)); } catch {}
-        const enabled = manifest?.enabled !== false;
-        loaded.push({ name: manifest?.name || f.name, path: f.path, enabled, manifest });
+        let raw: unknown = null;
+        try {
+          if (await api.pathExists(manifestPath)) raw = JSON.parse(await api.readNote(manifestPath));
+        } catch {
+          loaded.push({ name: f.name, path: f.path, error: 'manifest.json is not valid JSON' });
+          continue;
+        }
+        const checked = validateManifest(raw ?? { id: f.name, name: f.name });
+        if (!checked.ok) {
+          loaded.push({ name: f.name, path: f.path, error: checked.error });
+          continue;
+        }
+        const manifest = checked.manifest;
+        const entry = { name: manifest.name, path: f.path, manifest };
+        if (!manifest.enabled) {
+          loaded.push(entry);
+          continue;
+        }
+        try {
+          const entryPath = joinPath(f.path, manifest.entry);
+          if (!(await api.pathExists(entryPath))) throw new Error(`entry not found: ${manifest.entry}`);
+          const code = await api.readNote(entryPath);
+          const mod = await importPluginModule(code, manifest.id);
+          const can = (cap: PluginCapability) => hasCapability(manifest, cap);
+          const pluginApi: PluginApi = {
+            version: 2,
+            app: { name: 'STRIX', version: '0.3.0' },
+            capabilities: manifest.capabilities,
+            notify: (msg) => logStatus(`[${manifest.name}] ${msg}`, 'ok'),
+            listNotes: () =>
+              can('notes:read')
+                ? mdFilesRef.current.map((x) => ({ path: x.path, name: baseName(x.path) }))
+                : [],
+            getActiveNote: () => {
+              if (!can('notes:read')) return null;
+              const path = activePathRef.current;
+              return path ? { path, content: contentsRef.current[path] ?? '' } : null;
+            },
+            insertText: (text) => {
+              if (!can('notes:write')) return false;
+              const path = activePathRef.current;
+              if (!path) return false;
+              setContents((prev) => ({ ...prev, [path]: (prev[path] ?? '') + text }));
+              return true;
+            },
+            registerCommand: (id, title, run) => {
+              if (!can('commands')) return false;
+              commands.push({ id, title, run });
+              return true;
+            },
+            on: (event, handler) => {
+              pluginEvents.current[event].add(handler);
+              return () => {
+                pluginEvents.current[event].delete(handler);
+              };
+            },
+          };
+          await mod.activate?.(pluginApi);
+          loaded.push(entry);
+        } catch (e: any) {
+          loaded.push({ ...entry, error: e?.message || String(e) });
+        }
       }
       setPlugins(loaded);
-      for (const p of loaded) {
-        if (!p.enabled || !p.manifest?.entry) continue;
-        try {
-          const entryPath = joinPath(p.path, p.manifest.entry);
-          if (!(await api.pathExists(entryPath))) continue;
-          const code = await api.readNote(entryPath);
-          const apiObj = {
-            appName: 'STRIX',
-            getActiveNote: () => activePath ? { path: activePath, content: contents[activePath] || '' } : null,
-            listNotes: () => mdFiles.map(f => ({ path: f.path, name: baseName(f.path) })),
-            notify: (msg: string) => logStatus(`[Plugin ${p.name}] ${msg}`, 'ok'),
-          };
-          const fn = new Function('strix', `"use strict";\n${code}\n; return (typeof activate==='function') ? activate(strix) : null;`);
-          await fn(apiObj);
-        } catch (e: any) { setPlugins(prev => prev.map(x => x.path === p.path ? { ...x, error: String(e) } : x)); }
-      }
-      logStatus(`Loaded ${loaded.length} plugin(s).`, 'ok');
+      setPluginCommands(commands);
+      logStatus(`Loaded ${loaded.filter((p) => !p.error).length} plugin(s), ${commands.length} command(s).`, 'ok');
     } catch (e: any) { logStatus(`Plugin load failed: ${e}`, 'error'); }
   }
   async function scaffoldPlugin() {
@@ -502,10 +497,12 @@ export default function App() {
     const name = prompt('Plugin id/name (folder):', 'sample-plugin');
     if (!name) return;
     const dir = joinPath(vaultPath, '.strix', 'plugins', name.trim());
+    const sample = starterPlugin(name.trim());
     await api.createFolder(dir);
-    await api.createNote(joinPath(dir, 'manifest.json'), JSON.stringify({ id: name.trim(), name: name.trim(), version: '0.1.0', description: 'Sample STRIX plugin', entry: 'main.js', enabled: true }, null, 2));
-    await api.createNote(joinPath(dir, 'main.js'), `function activate(strix) {\n  strix.notify('Sample plugin activated. Notes: ' + strix.listNotes().length);\n}\n`);
-    await refreshVault(); await loadPlugins();
+    await api.createNote(joinPath(dir, 'manifest.json'), JSON.stringify(sample.manifest, null, 2));
+    await api.createNote(joinPath(dir, sample.manifest.entry), sample.code);
+    await refreshVault();
+    await loadPlugins();
   }
 
   // Sync
@@ -513,24 +510,43 @@ export default function App() {
     if (!vaultPath) return;
     setSyncLog(l => [`[${new Date().toLocaleTimeString()}] Starting push sync...`, ...l]);
     try {
-      const payload: any = { vault: baseName(vaultPath), files: [] };
-      for (const f of mdFiles.concat(files.filter(x=>isCanvas(x.path)))) {
-        try { payload.files.push({ path: f.path.replace(vaultPath + '\\', '').replace(vaultPath + '/', ''), content: await api.readNote(f.path) }); } catch {}
+      const filesToPush: SyncFile[] = [];
+      for (const f of mdFiles.concat(files.filter(x => isCanvas(x.path)))) {
+        try {
+          filesToPush.push({ path: relativeVaultPath(vaultPath, f.path), content: await api.readNote(f.path) });
+        } catch { /* skip unreadable files */ }
       }
-      const res = await fetch(settings.syncServerUrl.replace(/\/$/, '') + '/sync/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-      setSyncLog(l => [`[${new Date().toLocaleTimeString()}] Push response: ${res.status}`, ...l]);
+      const payload = buildSyncPayload(baseName(vaultPath), filesToPush);
+      const res = await fetch(normalizeServerUrl(settings.syncServerUrl) + '/sync/push', {
+        method: 'POST',
+        headers: syncHeaders(settings.syncToken),
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setSyncLog(l => [`[${new Date().toLocaleTimeString()}] Push response: ${res.status} (${filesToPush.length} files)`, ...l]);
     } catch (e: any) { setSyncLog(l => [`[${new Date().toLocaleTimeString()}] Push failed: ${e}`, ...l]); }
   }
   async function runSyncPull() {
     if (!vaultPath) return;
     setSyncLog(l => [`[${new Date().toLocaleTimeString()}] Starting pull sync...`, ...l]);
     try {
-      const res = await fetch(settings.syncServerUrl.replace(/\/$/, '') + '/sync/pull?vault=' + encodeURIComponent(baseName(vaultPath)));
+      const res = await fetch(
+        normalizeServerUrl(settings.syncServerUrl) + '/sync/pull?vault=' + encodeURIComponent(baseName(vaultPath)),
+        { headers: syncHeaders(settings.syncToken) },
+      );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      for (const f of (data.files || [])) { const abs = joinPath(vaultPath, f.path); await api.createFolder(parentDir(abs)); await api.writeNote(abs, f.content ?? ''); }
+      const incoming: SyncFile[] = Array.isArray(data.files) ? data.files : [];
+      const local: Record<string, string> = { ...contents };
+      const plan = planPull(incoming, local, (p) => joinPath(vaultPath, p.replace(/\//g, '\\')));
+      for (const f of plan.toWrite) {
+        const abs = joinPath(vaultPath, f.path.replace(/\//g, '\\'));
+        await api.createFolder(parentDir(abs));
+        await api.writeNote(abs, f.content ?? '');
+      }
       await refreshVault();
-      setSyncLog(l => [`[${new Date().toLocaleTimeString()}] Pull applied ${data.files?.length || 0} file(s).`, ...l]);
+      const conflictNote = plan.conflicts.length ? `, ${plan.conflicts.length} conflict(s) kept local` : '';
+      setSyncLog(l => [`[${new Date().toLocaleTimeString()}] Pull applied ${plan.toWrite.length} file(s), ${plan.unchanged} unchanged${conflictNote}.`, ...l]);
     } catch (e: any) { setSyncLog(l => [`[${new Date().toLocaleTimeString()}] Pull failed: ${e}`, ...l]); }
   }
 
@@ -562,7 +578,10 @@ export default function App() {
   function collabConnect() {
     try {
       collabWs.current?.close();
-      const ws = new WebSocket(settings.collabServerUrl);
+      const token = settings.syncToken.trim();
+      const base = settings.collabServerUrl;
+      const wsUrl = token ? base + (base.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : base;
+      const ws = new WebSocket(wsUrl);
       collabWs.current = ws;
       ws.onopen = () => setCollabLog(l => [`Connected to ${settings.collabServerUrl}`, ...l]);
       ws.onmessage = (ev) => {
@@ -619,29 +638,30 @@ export default function App() {
   const activeBacklinks = activePath ? (backlinks[activePath] || []) : [];
   const outline = activeContent ? extractHeadings(activeContent) : [];
   const activeIsImage = !!activePath && isImage(activePath);
-  const noteTitle = activeTab?.kind === 'note' && activePath ? baseName(activePath) : (activeTab?.title || 'Untitled note');
+  const headingTitle = activeContent.match(/^#\s+(.+)$/m)?.[1]?.trim();
+  const noteTitle = activeTab?.kind === 'note' && activePath ? (headingTitle || baseName(activePath)) : (activeTab?.title || 'Untitled note');
+
+  function updateNoteTitle(nextTitle: string) {
+    if (!activePath) return;
+    const lines = activeContent.split(/\r?\n/);
+    if (lines[0]?.startsWith('# ')) {
+      lines[0] = `# ${nextTitle}`;
+      updateActiveContent(lines.join('\n'));
+    } else {
+      updateActiveContent(`# ${nextTitle}\n\n${activeContent}`);
+    }
+  }
 
   function openSettings(tab: SettingsTab = 'Settings') { setSettingsTab(tab); setViewMode('write'); openTab('settings', 'Settings'); }
 
   const mainView = () => {
     if (viewMode === 'graph' || activeTab?.kind === 'graph') {
       return (
-        <div className="graph-wrap" style={{margin: 0, borderRadius: 22, minHeight: 0, flex: 1}}>
-          <div style={{position:'absolute', top:14, left:14, zIndex:2}} className="pill">Graph view: {graph.nodes.length} notes, {graph.edges.length} links</div>
-          <svg viewBox="0 0 1100 700" preserveAspectRatio="xMidYMid meet" style={{width:'100%', height:'100%'}}>
-            <defs>
-              <radialGradient id="goldGlow2" cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="#FFB547" stopOpacity="0.9"/><stop offset="100%" stopColor="#FFB547" stopOpacity="0"/></radialGradient>
-            </defs>
-            {graph.edges.map((e, i) => { const a = graph.nodes.find(n=>n.id===e.from); const b = graph.nodes.find(n=>n.id===e.to); if(!a||!b) return null; return <g key={i}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#7C86C9" strokeWidth="1.2" opacity="0.5"/><line className="flow-link" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#B4AAFF" strokeWidth="1.4" strokeLinecap="round" opacity="0.8" style={{animationDelay:`${-(i%6)}s`}}/></g>; })}
-            {graph.nodes.map(n => (
-              <g key={n.id} onClick={() => { void openByPath(n.id); setViewMode('write'); }} style={{cursor:'pointer'}}>
-                <circle cx={n.x} cy={n.y} r={activePath===n.id?18:13} fill={activePath===n.id ? 'url(#goldGlow2)' : '#262A63'} stroke={activePath===n.id ? '#FFB547' : '#8B7CFF'} strokeWidth="2" />
-                <circle cx={n.x} cy={n.y} r={activePath===n.id?5:4} fill={activePath===n.id ? '#FFB547' : '#8B7CFF'} />
-                <text x={n.x} y={n.y + 28} textAnchor="middle" fontSize="11" fill="#C9CCF0" fontFamily="Instrument Sans, sans-serif">{n.label.slice(0,18)}</text>
-              </g>
-            ))}
-          </svg>
-        </div>
+        <GraphView
+          index={index}
+          activePath={activePath}
+          onOpen={(path) => { void openByPath(path); setViewMode('write'); }}
+        />
       );
     }
 
@@ -699,6 +719,7 @@ export default function App() {
               <div className="settings-grid">
                 <label>Sync enabled</label><button className="btn btn-small btn-ghost" onClick={()=>setSyncEnabled(v=>!v)}>{syncEnabled ? 'On' : 'Off'}</button>
                 <label>Sync server URL</label><input value={settings.syncServerUrl} onChange={e => persistSettings({ ...settings, syncServerUrl: e.target.value })} />
+                <label>Access token</label><input type="password" placeholder="optional" value={settings.syncToken} onChange={e => persistSettings({ ...settings, syncToken: e.target.value })} />
               </div>
               <div className="row" style={{marginTop:14}}><button className="btn btn-primary" disabled={!syncEnabled} onClick={runSyncPush}>Push vault</button><button className="btn btn-ghost" disabled={!syncEnabled} onClick={runSyncPull}>Pull vault</button></div>
               <div className="section"><h3>Log</h3><div className="status-line">{syncLog.join('\n') || 'No sync activity yet.'}</div></div>
@@ -762,63 +783,37 @@ export default function App() {
     }
 
     return (
-      <>
-        <div className="tabs" aria-label="Open notes">
-          {tabs.filter(t => t.kind === 'note').slice(0, 6).map(t => (
-            <button key={t.id} className={`tab ${t.id === activeTabId ? 'active' : ''}`} onClick={() => { setActiveTabId(t.id); setViewMode('write'); }} type="button">
-              {t.title}
-              <span className="tab-close" onClick={(e) => { e.stopPropagation(); closeTab(t.id); }}>×</span>
-            </button>
-          ))}
-        </div>
-        <div className="editor-body">
-          <div className="editor-inner">
-            <div style={{display:'flex', justifyContent:'center'}}>
-              <div className="toolbar" aria-label="Formatting toolbar">
-                <button className="tool" type="button" onClick={() => updateActiveContent(activeContent + '**bold**')}><strong>B</strong></button>
-                <button className="tool" type="button" onClick={() => updateActiveContent(activeContent + '*italic*')}><em>I</em></button>
-                <button className="tool" type="button" onClick={() => updateActiveContent(activeContent + '\n# ')}>H1</button>
-                <button className="tool" type="button" onClick={() => updateActiveContent(activeContent + '\n- ')}>List</button>
-                <button className="tool" type="button" onClick={() => updateActiveContent(activeContent + '[[Note name]]')}>Link note</button>
-                <button className="tool" type="button" onClick={() => setShowPreview(v=>!v)}>{showPreview ? 'Edit' : 'Preview'}</button>
-              </div>
-            </div>
-
-            <input className="note-title-input" value={noteTitle} onChange={(e) => {
-              // rename on blur-like commit via save-as-name not handled here; keep simple: update first heading in content
-              const newTitle = e.target.value;
-              if (activePath) {
-                const lines = activeContent.split(/\r?\n/);
-                if (lines[0]?.startsWith('# ')) { lines[0] = `# ${newTitle}`; updateActiveContent(lines.join('\n')); }
-                else { updateActiveContent(`# ${newTitle}\n\n${activeContent}`); }
-              }
-            }} placeholder="Untitled note" />
-            <div className="note-meta">
-              <span>{isDirty ? 'Unsaved changes' : 'Synced locally'}</span>
-              <span>{(activeContent.match(/\[\[[^\]]+\]\]/g) || []).length} links</span>
-              {activePath && <span className="note-tag">{fileName(activePath)}</span>}
-              {activePath && <button className="mini-btn" onClick={() => toggleBookmark(activePath)}>{bookmarks.includes(activePath) ? 'Bookmarked' : 'Bookmark'}</button>}
-              {activePath && <button className="mini-btn" onClick={() => void saveFile(activePath)}>Save</button>}
-            </div>
-
-            {activeIsImage ? (
-              <div className="note-content muted">Image file: {activePath}</div>
-            ) : showPreview ? (
-              <div className="preview-pane note-content" onClick={onPreviewClick}>
-                {activeContent ? <div dangerouslySetInnerHTML={{ __html: rendered }} /> : <p className="muted">Start writing. Use <code>[[wikilinks]]</code> to connect notes.</p>}
-              </div>
-            ) : (
-              <textarea className="editor-textarea" value={activeContent} onChange={e => updateActiveContent(e.target.value)} placeholder="Start writing..." spellCheck={false} />
-            )}
-          </div>
-        </div>
-      </>
+      <EditorPane
+        ref={editorRef}
+        tabs={tabs}
+        activeTabId={activeTabId}
+        activePath={activePath}
+        content={activeContent}
+        isDirty={isDirty}
+        noteTitle={noteTitle}
+        showPreview={showPreview}
+        rendered={rendered}
+        activeIsImage={activeIsImage}
+        bookmarks={bookmarks}
+        noteNames={noteNames}
+        tags={tagNames}
+        linkCount={linkCount}
+        onSelectTab={(id) => { setActiveTabId(id); setViewMode('write'); }}
+        onCloseTab={closeTab}
+        onContentChange={updateActiveContent}
+        onPreviewClick={onPreviewClick}
+        onSave={() => { if (activePath) void saveFile(activePath); }}
+        onToggleBookmark={() => { if (activePath) toggleBookmark(activePath); }}
+        onTogglePreview={() => setShowPreview((v) => !v)}
+        onTitleChange={updateNoteTitle}
+      />
     );
   };
 
   return (
     <div className="app">
-      <Sky />
+      <Sky theme={settings.theme} />
+      <PointerFX />
 
       <header className="topbar load-rise delay-1">
         <div className="vault-name">
@@ -833,7 +828,7 @@ export default function App() {
           <button className={viewMode==='canvas' || activeTab?.kind==='canvas' ? 'active' : ''} type="button" onClick={() => { setViewMode('canvas'); if (activeTab?.kind === 'canvas') return; const c = files.find(f=>isCanvas(f.path)); if (c) void openByPath(c.path); else openTab('canvas','Canvas'); }}>Canvas</button>
         </div>
 
-        <button className="search-pill" id="openPalette" type="button" aria-haspopup="dialog" onClick={() => { setPaletteQuery(''); setShowPalette(true); }}>
+        <button className="search-pill" id="openPalette" type="button" aria-haspopup="dialog" onClick={() => setShowPalette(true)}>
           <span>Search notes, links, commands</span>
           <span className="kbd">Ctrl K</span>
         </button>
@@ -939,31 +934,10 @@ export default function App() {
         <div className="status-right"><span>Markdown</span><span>UTF-8</span></div>
       </footer>
 
-      {showPalette && (
-        <div className="modal-backdrop" onClick={() => setShowPalette(false)}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label="Command palette" onClick={e => e.stopPropagation()}>
-            <div className="modal-header" style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
-              <span>Command palette</span>
-              <button className="btn btn-small btn-ghost" onClick={() => setShowPalette(false)}>Close</button>
-            </div>
-            <div className="modal-body">
-              <input type="text" autoFocus placeholder="Search notes or type a command..." value={paletteQuery} onChange={e => setPaletteQuery(e.target.value)} />
-              <ul className="command-list">
-                {filteredCommands.map((c, i) => (
-                  <li key={i} onClick={() => { setShowPalette(false); void c.run(); }}>
-                    <span className="cmd-name">{c.name}</span>
-                    <span className="cmd-hint">{c.hint}</span>
-                  </li>
-                ))}
-                {filteredCommands.length === 0 && <li><span className="cmd-name muted">No matching command.</span></li>}
-              </ul>
-              <div className="help" style={{marginTop:12}}>Tip: Press Esc to close.</div>
-            </div>
-          </div>
-        </div>
-      )}
+      <CommandPalette open={showPalette} commands={commands} onClose={() => setShowPalette(false)} />
 
       <div className="sparks" id="sparks" aria-hidden="true"></div>
+      <Intro />
     </div>
   );
 }

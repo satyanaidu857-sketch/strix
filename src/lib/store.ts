@@ -8,10 +8,11 @@ export const defaultSettings: AppSettings = {
   dailyNotesFolder: 'Daily Notes',
   templatesFolder: 'Templates',
   syncServerUrl: 'http://localhost:8787',
+  syncToken: '',
   collabServerUrl: 'ws://localhost:8787/collab',
   publishDir: 'publish',
   autoSaveMs: 800,
-  showPreview: true,
+  showPreview: false,
 };
 
 export async function loadSettings(): Promise<AppSettings> {

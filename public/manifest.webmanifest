@@ -1,0 +1,25 @@
+{
+  "name": "STRIX — Local Knowledge Workspace",
+  "short_name": "STRIX",
+  "description": "Local-first Markdown notes, wikilinks, graph and canvas.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0E1030",
+  "theme_color": "#0E1030",
+  "icons": [
+    {
+      "src": "/strix-logo.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/strix-logo.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
