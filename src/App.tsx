@@ -22,6 +22,7 @@ import {
   type SyncFile,
 } from './lib/sync';
 import type { AppSettings, CanvasData, FileEntry, SearchHit, Tab, TabKind } from './lib/types';
+import { applyMotion, fx, motionEnabled } from './lib/motion';
 import Sky from './components/Sky';
 import Constellation from './components/Constellation';
 import FileTree from './components/FileTree';
@@ -65,6 +66,7 @@ export default function App() {
   const [published, setPublished] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const saveTimer = useRef<number | null>(null);
+  const lastTypeFx = useRef(0);
   const editorRef = useRef<CodeEditorHandle | null>(null);
   const pluginEvents = useRef<Record<'save' | 'open', Set<(path: string) => void>>>({
     save: new Set(),
@@ -116,6 +118,14 @@ export default function App() {
   })(); }, []);
 
   useEffect(() => { document.documentElement.setAttribute('data-theme', settings.theme); }, [settings.theme]);
+  useEffect(() => { applyMotion(settings.motion); }, [settings.motion]);
+  useEffect(() => { document.documentElement.dataset.speed = settings.motionSpeed; }, [settings.motionSpeed]);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.scale = settings.uiScale;
+    root.dataset.panels = settings.solidPanels ? 'solid' : 'glass';
+    root.style.setProperty('--editor-font', `${settings.editorFontSize}px`);
+  }, [settings.uiScale, settings.solidPanels, settings.editorFontSize]);
   useEffect(() => { try { localStorage.setItem('strix-bookmarks', JSON.stringify(bookmarks)); } catch {} }, [bookmarks]);
 
   async function refreshVault(path = vaultPath, s = settings) {
@@ -208,6 +218,11 @@ export default function App() {
   function updateActiveContent(next: string) {
     if (!activePath) return;
     setContents(prev => ({ ...prev, [activePath]: next }));
+    const now = performance.now();
+    if (now - lastTypeFx.current > 90) {
+      lastTypeFx.current = now;
+      fx('typing');
+    }
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => { void saveFile(activePath, next); }, settings.autoSaveMs);
   }
@@ -219,6 +234,11 @@ export default function App() {
       setSavedContents(prev => ({ ...prev, [path]: c }));
       for (const fn of pluginEvents.current.save) { try { fn(path); } catch { /* plugin errors are isolated */ } }
       logStatus(`Saved ${fileName(path)}`, 'ok');
+      const rootStyle = getComputedStyle(document.documentElement);
+      const mx = parseFloat(rootStyle.getPropertyValue('--mx')) || window.innerWidth * 0.5;
+      const my = parseFloat(rootStyle.getPropertyValue('--my')) || window.innerHeight * 0.5;
+      fx('burst', { x: mx, y: my, tint: '#FFB547', strength: 0.9 });
+      fx('pulse');
     }
     catch (e: any) { logStatus(`Save failed: ${e}`, 'error'); }
   }
@@ -345,7 +365,7 @@ export default function App() {
       { name: 'Daily Note', hint: 'Open/create today note', run: openDailyNote },
       { name: 'Insert Template', hint: 'Insert into current note', run: insertTemplate },
       { name: 'Toggle Preview', hint: 'Markdown preview / editor', run: () => setShowPreview((v) => !v) },
-      { name: 'Toggle Theme', hint: 'Dark/light', run: () => persistSettings({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' }) },
+      { name: 'Toggle Theme', hint: 'Dark / Light / OLED', run: () => persistSettings({ ...settings, theme: nextTheme(settings.theme) }) },
       { name: 'Open Graph', hint: 'Interactive knowledge graph', run: () => { openTab('graph', 'Graph'); setViewMode('graph'); } },
       { name: 'Open Canvas', hint: 'Canvas view', run: () => { openTab('canvas', 'Canvas'); setViewMode('canvas'); } },
       { name: 'Open Settings', hint: 'App settings', run: () => { openTab('settings', 'Settings'); setSettingsTab('Settings'); } },
@@ -654,6 +674,22 @@ export default function App() {
 
   function openSettings(tab: SettingsTab = 'Settings') { setSettingsTab(tab); setViewMode('write'); openTab('settings', 'Settings'); }
 
+  function nextTheme(theme: AppSettings['theme']): AppSettings['theme'] {
+    return theme === 'dark' ? 'light' : theme === 'light' ? 'oled' : 'dark';
+  }
+
+  function toggleTheme(e?: { clientX: number; clientY: number }) {
+    const next: AppSettings = { ...settings, theme: nextTheme(settings.theme) };
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (e && doc.startViewTransition && motionEnabled()) {
+      document.documentElement.style.setProperty('--tx', `${e.clientX}px`);
+      document.documentElement.style.setProperty('--ty', `${e.clientY}px`);
+      doc.startViewTransition(() => { void persistSettings(next); });
+    } else {
+      void persistSettings(next);
+    }
+  }
+
   const mainView = () => {
     if (viewMode === 'graph' || activeTab?.kind === 'graph') {
       return (
@@ -705,14 +741,54 @@ export default function App() {
               <p className="help">STRIX keeps your vault local. Choose how the workspace behaves.</p>
               <div className="settings-grid">
                 <label>Theme</label>
-                <select value={settings.theme} onChange={e => persistSettings({ ...settings, theme: e.target.value as any })}><option value="dark">Dark</option><option value="light">Light</option></select>
+                <select value={settings.theme} onChange={e => persistSettings({ ...settings, theme: e.target.value as AppSettings['theme'] })}><option value="dark">Dark</option><option value="light">Light</option><option value="oled">OLED black</option></select>
                 <label>Vault path</label>
                 <div className="row"><input value={settings.vaultPath || ''} readOnly style={{flex:1}} /><button className="btn btn-small btn-ghost" onClick={chooseVault}>Choose...</button></div>
                 <label>Daily notes folder</label><input value={settings.dailyNotesFolder} onChange={e => persistSettings({ ...settings, dailyNotesFolder: e.target.value })} />
                 <label>Templates folder</label><input value={settings.templatesFolder} onChange={e => persistSettings({ ...settings, templatesFolder: e.target.value })} />
                 <label>Auto-save (ms)</label><input type="number" value={settings.autoSaveMs} onChange={e => persistSettings({ ...settings, autoSaveMs: Number(e.target.value) || 800 })} />
                 <label>Preview</label><button className="btn btn-small btn-ghost" onClick={() => setShowPreview(v=>!v)}>{showPreview ? 'On' : 'Off'}</button>
+                <label>Motion</label>
+                <select value={settings.motion} onChange={e => persistSettings({ ...settings, motion: e.target.value as AppSettings['motion'] })}>
+                  <option value="system">Follow system</option>
+                  <option value="full">Full — force on</option>
+                  <option value="reduced">Reduced</option>
+                </select>
+                <label>Motion speed</label>
+                <select value={settings.motionSpeed} onChange={e => persistSettings({ ...settings, motionSpeed: e.target.value as AppSettings['motionSpeed'] })}>
+                  <option value="instant">Instant — 100 ms clicks</option>
+                  <option value="fast">Fast — 180 ms</option>
+                  <option value="cinematic">Cinematic — 320 ms</option>
+                </select>
+                <label>Effects</label>
+                <div className="row">
+                  <button className="btn btn-small btn-ghost" type="button" onClick={() => { fx('warp', { strength: 0.85 }); fx('burst', { x: window.innerWidth * 0.5, y: window.innerHeight * 0.44, tint: '#00E0F0', strength: 1.2 }); }}>Test effects</button>
+                  <button className="btn btn-small btn-ghost" type="button" onClick={() => fx('replay-intro')}>Replay intro</button>
+                </div>
+                <label>UI scale</label>
+                <select value={settings.uiScale} onChange={e => persistSettings({ ...settings, uiScale: e.target.value as AppSettings['uiScale'] })}>
+                  <option value="compact">Compact — 90%</option>
+                  <option value="default">Default — 100%</option>
+                  <option value="large">Large — 112%</option>
+                  <option value="4k">4K — 130%</option>
+                </select>
+                <label>Editor font size</label>
+                <input type="number" min={11} max={28} step={0.5} value={settings.editorFontSize} onChange={e => persistSettings({ ...settings, editorFontSize: Number(e.target.value) || 15.5 })} />
+                <label>Star density</label>
+                <select value={settings.starDensity} onChange={e => persistSettings({ ...settings, starDensity: e.target.value as AppSettings['starDensity'] })}>
+                  <option value="off">Off — calm</option>
+                  <option value="subtle">Subtle</option>
+                  <option value="normal">Normal</option>
+                  <option value="dense">Dense</option>
+                </select>
+                <label>Panels</label>
+                <button className="btn btn-small btn-ghost" type="button" onClick={() => persistSettings({ ...settings, solidPanels: !settings.solidPanels })}>{settings.solidPanels ? 'Solid' : 'Glass'}</button>
+                <label>Pointer FX</label>
+                <button className="btn btn-small btn-ghost" type="button" onClick={() => persistSettings({ ...settings, pointerFx: !settings.pointerFx })}>{settings.pointerFx ? 'On' : 'Off'}</button>
+                <label>Intro animation</label>
+                <button className="btn btn-small btn-ghost" type="button" onClick={() => persistSettings({ ...settings, showIntro: !settings.showIntro })}>{settings.showIntro ? 'On' : 'Off'}</button>
               </div>
+              <p className="help" style={{ marginTop: 12 }}>Motion is fully controllable: force it on to preview effects even when your OS asks for reduced motion. “Instant” makes every click land in about 0.1s.</p>
             </>}
             {settingsTab === 'Sync' && <>
               <h2>Sync</h2><p className="help">Self-hosted sync prototype. Push or pull your vault through your own server.</p>
@@ -812,8 +888,8 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sky theme={settings.theme} />
-      <PointerFX />
+      <Sky theme={settings.theme} density={settings.starDensity} />
+      {settings.pointerFx && <PointerFX />}
 
       <header className="topbar load-rise delay-1">
         <div className="vault-name">
@@ -837,7 +913,7 @@ export default function App() {
           <button className="btn btn-ghost btn-icon" onClick={() => void chooseVault()} title="Open vault" aria-label="Open vault">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z" stroke="currentColor" strokeWidth="1.6"/></svg>
           </button>
-          <button className="btn btn-ghost btn-icon" id="themeToggle" type="button" aria-label="Switch theme" title="Switch theme" onClick={() => persistSettings({ ...settings, theme: settings.theme === 'dark' ? 'light' : 'dark' })}>
+          <button className="btn btn-ghost btn-icon" id="themeToggle" type="button" aria-label="Switch theme" title="Switch theme" onClick={(e) => toggleTheme(e)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 0 1 9.5 3a7 7 0 1 0 11.5 11.5Z" stroke="currentColor" strokeWidth="1.6"/></svg>
           </button>
           <button className="btn btn-primary" id="publishBtn" type="button" onClick={() => void handlePublishClick()}>{published ? 'Published' : 'Publish'}</button>
@@ -937,7 +1013,7 @@ export default function App() {
       <CommandPalette open={showPalette} commands={commands} onClose={() => setShowPalette(false)} />
 
       <div className="sparks" id="sparks" aria-hidden="true"></div>
-      <Intro />
+      <Intro auto={settings.showIntro} />
     </div>
   );
 }

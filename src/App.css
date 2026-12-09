@@ -23,7 +23,15 @@
   --ok: #58D38C;
   --transition: .25s cubic-bezier(.3,1.8,.5,1);
   --ease-out: cubic-bezier(.2,.8,.2,1);
+  /* Interaction speed tokens, retimed by html[data-speed]. */
+  --t-fast: 90ms;
+  --t-base: 120ms;
+  --t-slow: 180ms;
+  --click-ms: 100ms;
 }
+html[data-speed="instant"] { --t-fast: 90ms; --t-base: 120ms; --t-slow: 180ms; --click-ms: 100ms; }
+html[data-speed="fast"] { --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms; --click-ms: 160ms; }
+html[data-speed="cinematic"] { --t-fast: 160ms; --t-base: 260ms; --t-slow: 420ms; --click-ms: 280ms; }
 [data-theme="light"] {
   --bg: #FAFAFF;
   --panel: #EEEFFB;
@@ -520,6 +528,115 @@ input:focus, select:focus, textarea:focus { outline:none; border-color:var(--iri
 @keyframes introWord { 0% { opacity:0; letter-spacing:.9em; filter: blur(6px);} 45% { opacity:1; filter: blur(0);} 100% { opacity:1; letter-spacing:.55em; filter: blur(0);} }
 @keyframes introRing { 0% { opacity:0; transform: scale(.5);} 40% { opacity:.8;} 100% { opacity:0; transform: scale(1.35);} }
 
+/* Motion v2: speed tokens, click snap, pointer FX, graph flow, reveals */
+
+/* Every click lands in ~0.1s. */
+button, .btn, .mini-btn, .nav-item, .tab, .tag-pill, .search-hit, .command-list li,
+.link-card, .canvas-node, .new-note, .search-pill {
+  -webkit-tap-highlight-color: transparent;
+}
+button:active:not(:disabled), .mini-btn:active, .nav-item:active, .tab:active,
+.tag-pill:active, .search-hit:active, .command-list li:active, .link-card:active,
+.canvas-node:active, .new-note:active, .search-pill:active {
+  transform: scale(.972) !important;
+  transition-duration: var(--t-fast) !important;
+  filter: brightness(.97);
+}
+
+/* Pointer trail + click shockwaves (canvas layer above panels). */
+.pointer-fx { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.pointer-canvas { position:absolute; inset:0; width:100%; height:100%; mix-blend-mode: screen; opacity:.85; }
+[data-theme="light"] .pointer-canvas { mix-blend-mode: multiply; opacity:.55; }
+.click-ring {
+  position:absolute; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%;
+  border:1.5px solid rgba(180,170,255,.95);
+  box-shadow: 0 0 18px rgba(139,124,255,.6), inset 0 0 8px rgba(0,224,240,.45);
+  animation: clickRing calc(var(--click-ms, 100ms) * 2.4) cubic-bezier(.2,.7,.3,1) forwards;
+}
+.click-ring::after {
+  content:''; position:absolute; inset:-9px; border-radius:50%;
+  border:1px solid rgba(0,224,240,.55);
+  animation: clickRing calc(var(--click-ms, 100ms) * 3.6) cubic-bezier(.2,.7,.3,1) forwards;
+}
+@keyframes clickRing { 0% { opacity:.95; transform: scale(.3);} 65% { opacity:.45;} 100% { opacity:0; transform: scale(7);} }
+
+#themeToggle svg { transition: transform var(--t-slow) var(--ease-pop); }
+#themeToggle:hover svg { transform: rotate(28deg) scale(1.06); }
+#themeToggle:active svg { transform: rotate(140deg) scale(.9); }
+.search-pill:focus-visible { border-color: rgba(139,124,255,.6); box-shadow: 0 0 0 3px rgba(139,124,255,.16), 0 10px 34px rgba(8,10,36,.28); outline:none; }
+
+/* Theme change: circular wipe from the toggle. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: themeWipe calc(var(--t-slow) * 2.6) var(--ease-enter) both; }
+@keyframes themeWipe { from { clip-path: circle(0% at var(--tx, 50%) var(--ty, 50%)); } to { clip-path: circle(150% at var(--tx, 50%) var(--ty, 50%)); } }
+
+/* Graph: drifting dot grid, flowing edge particles, pulsing halos. */
+.graph-view { position:relative; overflow:hidden; }
+.graph-view::before {
+  content:''; position:absolute; inset:-15%; pointer-events:none; opacity:.5;
+  background-image: radial-gradient(rgba(139,124,255,.18) 1px, transparent 1.2px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(62% 62% at 50% 45%, #000 22%, transparent 74%);
+  mask-image: radial-gradient(62% 62% at 50% 45%, #000 22%, transparent 74%);
+  animation: gridDrift 22s linear infinite;
+}
+[data-theme="light"] .graph-view::before { background-image: radial-gradient(rgba(106,76,255,.22) 1px, transparent 1.2px); }
+@keyframes gridDrift { to { background-position: 26px 52px; } }
+.graph-canvas { position:relative; }
+.graph-edge-flow { stroke-dasharray: 1.4 22; animation: edgeFlow 2.8s linear infinite; filter: drop-shadow(0 0 3px rgba(180,170,255,.55)); }
+@keyframes edgeFlow { to { stroke-dashoffset: -100; } }
+.graph-node .graph-halo { opacity:0; transform-box: fill-box; transform-origin: center; transition: opacity var(--t-base) ease; }
+.graph-node:hover .graph-halo { opacity:.75; animation: haloPing 2.2s ease-in-out infinite; }
+.graph-node.is-active .graph-halo { opacity:.9; animation: haloPing 2.6s ease-in-out infinite; }
+@keyframes haloPing { 0%,100% { opacity:.3; transform: scale(1);} 50% { opacity:.95; transform: scale(1.22);} }
+.graph-node .graph-node-body { transition: filter var(--t-base) ease; }
+.graph-node:hover .graph-node-body { filter: drop-shadow(0 0 9px rgba(180,170,255,.85)); }
+.legend-dot { animation: legendPulse 3.4s ease-in-out infinite; }
+@keyframes legendPulse { 0%,100% { transform: scale(1);} 50% { transform: scale(1.25);} }
+
+/* Preview content rises in. */
+.note-content > * { animation: contentIn .5s var(--ease-enter) both; }
+.note-content > *:nth-child(1) { animation-delay:.02s; }
+.note-content > *:nth-child(2) { animation-delay:.05s; }
+.note-content > *:nth-child(3) { animation-delay:.08s; }
+.note-content > *:nth-child(4) { animation-delay:.11s; }
+.note-content > *:nth-child(5) { animation-delay:.14s; }
+.note-content > *:nth-child(6) { animation-delay:.17s; }
+.note-content > *:nth-child(7) { animation-delay:.2s; }
+.note-content > *:nth-child(8) { animation-delay:.23s; }
+.note-content > *:nth-child(9) { animation-delay:.26s; }
+@keyframes contentIn { from { opacity:0; transform: translateY(8px);} to { opacity:1; transform: translateY(0);} }
+
+.modal { animation: modalIn .42s var(--ease-pop) both; }
+@keyframes modalIn { from { opacity:0; transform: translateY(18px) scale(.96); filter: blur(8px);} to { opacity:1; transform: translateY(0) scale(1); filter: blur(0);} }
+
+.empty-state .box { animation: floatSoft 7s ease-in-out infinite; }
+@keyframes floatSoft { 0%,100% { transform: translateY(0);} 50% { transform: translateY(-8px);} }
+
+/* Intro v2: rays, motes, scramble word, progress line. */
+.intro-rays {
+  position:absolute; top:-52px; left:50%; width:300px; height:300px; margin-left:-150px; border-radius:50%;
+  background: conic-gradient(from 0deg, transparent 0 8%, rgba(180,170,255,.4) 10%, transparent 12% 33%, rgba(0,224,240,.34) 35%, transparent 37% 58%, rgba(255,95,168,.34) 60%, transparent 62% 88%, rgba(255,181,71,.4) 90%, transparent 92%);
+  -webkit-mask-image: radial-gradient(circle, transparent 18%, #000 46%, transparent 72%);
+  mask-image: radial-gradient(circle, transparent 18%, #000 46%, transparent 72%);
+  animation: raysSpin 2.2s linear both; opacity:0;
+}
+@keyframes raysSpin { 0% { opacity:0; transform: rotate(-30deg) scale(.6);} 35% { opacity:.9;} 100% { opacity:0; transform: rotate(70deg) scale(1.2);} }
+.intro-motes { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; }
+.intro-mote {
+  position:absolute; border-radius:50%; background:#B4AAFF;
+  box-shadow: 0 0 10px rgba(180,170,255,.9);
+  opacity:0; animation: moteFade 1.3s ease-out both;
+}
+@keyframes moteFade { 0% { opacity:0; scale:.3;} 30% { opacity:.95;} 100% { opacity:0; scale:1.7;} }
+.intro-word {
+  background: linear-gradient(90deg, #FFE7BE, #B4AAFF 48%, #00E0F0);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.intro-line { width:132px; height:1px; margin-top:2px; border-radius:2px; overflow:hidden; background: rgba(139,124,255,.2); }
+.intro-line-fill { display:block; height:100%; width:100%; transform-origin:left center; background: linear-gradient(90deg, var(--gold), var(--pink) 55%, var(--teal)); animation: lineGrow 1.5s var(--ease-out) both; }
+@keyframes lineGrow { from { transform: scaleX(0);} to { transform: scaleX(1);} }
+
 /* Page load */
 .load-rise { opacity:0; animation: rise .95s var(--ease-enter) forwards; }
 .delay-1 { animation-delay: .1s; } .delay-2 { animation-delay: .22s; } .delay-3 { animation-delay: .36s; }
@@ -557,7 +674,78 @@ input:focus, select:focus, textarea:focus { outline:none; border-color:var(--iri
   .btn { height:40px; padding:0 14px; }
 }
 
+/* OLED black — true-black panels for OLED / 4K displays. */
+[data-theme="oled"] {
+  --bg: #000000;
+  --panel: #050506;
+  --raised: #0B0B10;
+  --border: #1A1A22;
+  --text: #F4F4FF;
+  --muted: #8C92A8;
+  --link: #B4AAFF;
+  --sky: #000000;
+  --panel-glass: rgba(3,3,5,0.84);
+  --panel-glass-strong: rgba(4,4,7,0.97);
+  --input-bg: rgba(255,255,255,0.035);
+}
+[data-theme="oled"] .sky {
+  background:
+    radial-gradient(1100px 760px at 14% 2%, rgba(91,73,224,0.20), transparent 60%),
+    radial-gradient(900px 680px at 86% 10%, rgba(0,194,209,0.10), transparent 64%),
+    radial-gradient(1000px 760px at 50% 112%, rgba(255,95,168,0.08), transparent 62%),
+    #000;
+}
+[data-theme="oled"] .sky-vignette { background: radial-gradient(ellipse at 50% 42%, transparent 32%, rgba(0,0,0,0.94) 100%); }
+[data-theme="oled"] .sky-band { opacity: .32; }
+[data-theme="oled"] .aurora { opacity: .12; }
+[data-theme="oled"] .topbar { background: linear-gradient(180deg, rgba(0,0,0,0.96), rgba(0,0,0,0.72)); }
+[data-theme="oled"] .statusbar { background: linear-gradient(0deg, rgba(0,0,0,0.96), rgba(0,0,0,0.74)); }
+[data-theme="oled"] .panel { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.025), 0 26px 70px rgba(0,0,0,0.7); }
+[data-theme="oled"] .status-line, [data-theme="oled"] .sidebar-note, [data-theme="oled"] .preview-pane pre,
+[data-theme="oled"] .canvas-node, [data-theme="oled"] .pill { background: #050507; }
+[data-theme="oled"] ::selection { background: rgba(180,170,255,0.34); }
+[data-theme="oled"] .graph-view::before { opacity: .35; }
+[data-theme="oled"] .kbd { background: rgba(255,255,255,0.04); }
+
+/* UI scale (Compact / Default / Large / 4K). */
+html[data-scale="compact"] { --ui-scale: 0.92; }
+html[data-scale="default"] { --ui-scale: 1; }
+html[data-scale="large"] { --ui-scale: 1.12; }
+html[data-scale="4k"] { --ui-scale: 1.3; }
+body { font-size: calc(14px * var(--ui-scale, 1)); }
+.note-content, .preview-pane, .editor-textarea { font-size: calc(17px * var(--ui-scale, 1)); }
+.note-title, .note-title-input { font-size: calc(56px * var(--ui-scale, 1)); }
+.settings h2 { font-size: calc(28px * var(--ui-scale, 1)); }
+.empty-state h2 { font-size: calc(44px * var(--ui-scale, 1)); }
+.nav-item, .search-pill, .tab, .btn, .mini-btn, .tool, .settings-grid, .link-card p { font-size: calc(13px * var(--ui-scale, 1)); }
+
+/* Editor font size setting. */
+.cm-host .cm-editor, .cm-host .cm-scroller, .cm-host .cm-content { font-size: var(--editor-font, 15.5px); }
+
+/* Solid panels (no backdrop blur). */
+html[data-panels="solid"] .panel { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--panel-glass-strong); }
+html[data-panels="solid"] .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-panels="solid"] .statusbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-panels="solid"] .modal { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Motion gate: an in-app override can force motion on/off regardless of the OS. */
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-motion="reduce"] .load-rise { opacity:1 !important; transform:none !important; filter:none !important; }
+
+/* Fallback before the pre-paint script sets data-motion. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .load-rise { opacity:1 !important; transform:none !important; filter:none !important; }
+  html:not([data-motion="full"]) *,
+  html:not([data-motion="full"]) *::before,
+  html:not([data-motion="full"]) *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  html:not([data-motion="full"]) .load-rise { opacity:1 !important; transform:none !important; filter:none !important; }
 }

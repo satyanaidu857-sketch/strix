@@ -12,6 +12,8 @@ All notable changes to STRIX are documented here.
 - **Atmosphere engine**: canvas star field with pointer parallax, depth twinkle, hero glows and shooting stars; drifting aurora bands, grain, vignette and a one-time ignition intro.
 - **Pointer FX**: cursor comet and per-panel spotlight driven by CSS variables without React re-renders.
 - **Motion system**: shared easing tokens, button/card sheens, animated tab underline, nav rail, staggered cards and palette rows, constellation orbits and breathing core, pulsing status dot.
+- **Motion v2**: canvas sky with nebula clouds, multi-depth parallax stars with bokeh, drifting star lanes and warp bursts; pointer trail + click shockwaves; `strix:burst` / `strix:warp` / `strix:pulse` / `strix:typing` FX events; flowing graph edges with halos; circular theme wipe; staggered content reveals; click snap (~0.1s) and motion speed tokens (`instant` / `fast` / `cinematic`).
+- **Motion settings**: in-app motion preference (`system` | `full` | `reduced`) applied pre-paint via `html[data-motion]`, motion speed, UI scale (`compact` / `default` / `large` / `4k`), editor font size, star density, glass/solid panels, pointer FX toggle, intro animation toggle, effect test/replay controls.
 - **Plugin API v2**: validated manifests (`apiVersion: 2`), capability gating (`notes:read`, `notes:write`, `commands`, `ui`), ES-module loading, plugin commands and save/open events.
 - **Conflict-aware sync pulls** plus bearer-token support in the client.
 - **PWA shell**: web app manifest, install metadata and an offline service worker.
@@ -32,3 +34,4 @@ All notable changes to STRIX are documented here.
 ### Accessibility
 
 - Every decorative animation is disabled under `prefers-reduced-motion`; the star field renders one static frame and the intro is skipped.
+- The in-app Motion setting overrides the OS preference (`system` | `full` | `reduced`) and writes to `html[data-motion]` before first paint.

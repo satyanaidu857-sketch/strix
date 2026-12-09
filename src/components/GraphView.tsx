@@ -213,17 +213,33 @@ export default function GraphView({ index, activePath, onOpen }: Props) {
             if (!a || !b) return null;
             if (!visible(a.id) || !visible(b.id)) return null;
             const dim = hovered ? !(neighbourIds.has(a.id) && neighbourIds.has(b.id)) : false;
+            const lit = hovered && !dim;
             return (
-              <line
-                key={`${e.from}-${e.to}-${i}`}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
-                stroke={dim ? '#3B3F7A' : '#7C86C9'}
-                strokeWidth={hovered && !dim ? 2 : 1.2}
-                opacity={dim ? 0.25 : 0.7}
-              />
+              <g key={`${e.from}-${e.to}-${i}`} className="graph-edge">
+                <line
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={dim ? '#3B3F7A' : lit ? '#A9B2FF' : '#7C86C9'}
+                  strokeWidth={lit ? 2 : 1.2}
+                  opacity={dim ? 0.25 : 0.7}
+                  strokeLinecap="round"
+                />
+                <line
+                  className="graph-edge-flow"
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={dim ? '#3B3F7A' : '#B4AAFF'}
+                  strokeWidth={lit ? 2.2 : 1.4}
+                  opacity={dim ? 0.18 : 0.9}
+                  strokeLinecap="round"
+                  pathLength={100}
+                  style={{ animationDelay: `${-((i % 9) * 0.42)}s` }}
+                />
+              </g>
             );
           })}
           {nodes.map((n) => {
@@ -236,6 +252,7 @@ export default function GraphView({ index, activePath, onOpen }: Props) {
             return (
               <g
                 key={n.id}
+                className={`graph-node ${isActive ? 'is-active' : ''} ${dim ? 'is-dim' : ''}`}
                 transform={`translate(${n.x},${n.y})`}
                 opacity={dim ? (isVisible ? 0.35 : 0.08) : 1}
                 style={{ cursor: isVisible ? 'pointer' : 'default' }}
@@ -245,8 +262,10 @@ export default function GraphView({ index, activePath, onOpen }: Props) {
                 role="button"
                 aria-label={`Open ${n.label}`}
               >
+                <circle className="graph-halo" r={r + 11} fill="none" stroke={isActive ? '#FFB547' : color} strokeWidth="1" />
                 <circle r={r + 6} fill={isActive ? 'rgba(255,181,71,0.16)' : 'transparent'} />
                 <circle
+                  className="graph-node-body"
                   r={r}
                   fill={isActive ? '#3A2A3A' : '#262A63'}
                   stroke={isActive ? '#FFB547' : color}

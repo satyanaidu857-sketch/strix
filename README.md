@@ -19,6 +19,8 @@ It focuses on fast local Markdown note-taking with knowledge-graph features, whi
 - **Plugin API v2 (v3):** validated manifests, capability gating, ES-module loading, commands and events
 - **Sync/Publish/Collab:** optional self-hosted server with token auth, conflict-aware pulls and path validation
 - **PWA (v3):** installable web build with an offline service-worker shell
+- **Motion engine (v3):** canvas starfield, pointer FX, ignition intro, easing tokens, warp/burst/pulse reactions, graph flow, theme wipe, motion speed controls
+- **Display profiles (v3):** OLED black theme, 4K UI scale, editor font size, star density, glass/solid panels, pointer FX toggle
 
 ## What's new in v3 (0.3.0)
 
@@ -38,10 +40,27 @@ It focuses on fast local Markdown note-taking with knowledge-graph features, whi
 ## Motion & atmosphere
 
 - The background is a GPU-friendly canvas star field (`src/components/Sky.tsx`) layered under CSS aurora bands, grain and a vignette. Stars parallax with the pointer, twinkle at different depths and occasionally streak as shooting stars.
-- `PointerFX` adds a soft cursor comet and writes per-panel spotlight coordinates directly to CSS variables, so pointer movement never re-renders React.
-- A short one-per-session ignition intro plays on launch. It never blocks input and is skipped entirely under `prefers-reduced-motion`.
+- `PointerFX` adds a soft cursor comet and writes per-panel spotlight coordinates directly to CSS variables, so pointer movement never re-renders React. A new pointer trail layer renders click shockwaves and comet motes on a low-alpha canvas.
+- A short one-per-session ignition intro plays on launch. It never blocks input and is skipped entirely under `prefers-reduced-motion`. It can be replayed on demand via the `strix:replay-intro` event or from Settings → Effects.
 - Micro-interactions use a small easing system (`--ease-enter`, `--ease-exit`, `--ease-pop`): sheen sweeps on buttons, a sliding tab underline, an active nav rail, staggered cards and palette rows, and breathing constellation cores.
 - All decorative animation is disabled by the global `prefers-reduced-motion` rule; the star field falls back to a single static frame.
+
+### Motion v2 (slow-reveal launch film)
+
+- The sky engine gained nebula clouds, multi-depth parallax stars with bokeh glow, drifting star lanes and a warp burst (radial speed lines + bloom) used by the intro.
+- Interactions now fire real FX events through `src/lib/motion.ts`: `strix:burst` (save / click shockwave), `strix:warp` (theme change / launch), `strix:pulse` (typing cadence), `strix:typing` (editor keystroke pulse).
+- Graph edges flow along their axis with staggered dash animation; hovered/active nodes ping with halos; the canvas background drifts a dot grid.
+- Theme switching uses a circular `::view-transition` wipe from the toggle.
+- Content reveals stagger in with `contentIn`; modals pop with `--ease-pop`; empty states float softly.
+- Every click snaps with a ~0.1s transition (`--click-ms`), active states use `--t-fast`, and motion can be slowed with `--t-base` / `--t-slow`.
+
+### Motion settings & speed
+
+- **Motion:** `system` (follow OS `prefers-reduced-motion`) | `full` (force effects on) | `reduced`.
+- **Motion speed:** `instant` (~0.1s click) | `fast` (~0.18s) | `cinematic` (~0.32s).
+- The preference is read from `localStorage['strix-settings.json']` by a pre-paint script in `index.html` (`html[data-motion]`), so reduced motion is applied before first render and an in-app override can force full motion.
+- Settings also control: display theme (`dark` / `light` / `oled`), UI scale (`compact` / `default` / `large` / `4k`), editor font size, star density (`off` / `subtle` / `normal` / `dense`), panels (glass / solid), pointer FX on/off, intro animation on/off, and a "Test effects" / "Replay intro" control.
+- An 8-second slow-reveal launch film of the STRIX logo (particle assembly → glow → reveal) was rendered with the canvas engine: `strix-logo-reveal.webm`.
 
 ## Safety / privacy
 

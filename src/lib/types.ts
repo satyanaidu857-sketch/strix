@@ -64,7 +64,7 @@ export type PluginManifest = {
 };
 
 export type AppSettings = {
-  theme: 'dark' | 'light';
+  theme: 'dark' | 'light' | 'oled';
   vaultPath: string | null;
   dailyNotesFolder: string;
   templatesFolder: string;
@@ -74,4 +74,12 @@ export type AppSettings = {
   publishDir: string;
   autoSaveMs: number;
   showPreview: boolean;
+  motion: 'system' | 'full' | 'reduced';
+  motionSpeed: 'instant' | 'fast' | 'cinematic';
+  uiScale: 'compact' | 'default' | 'large' | '4k';
+  editorFontSize: number;
+  starDensity: 'off' | 'subtle' | 'normal' | 'dense';
+  solidPanels: boolean;
+  pointerFx: boolean;
+  showIntro: boolean;
 };

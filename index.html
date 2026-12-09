@@ -13,6 +13,25 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
     <title>STRIX</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('strix-settings.json');
+          var s = raw ? JSON.parse(raw) : {};
+          var pref = s.motion;
+          var reduced = pref === 'reduced' || (pref !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+          var root = document.documentElement;
+          root.dataset.motion = reduced ? 'reduced' : 'full';
+          root.dataset.speed = s.motionSpeed || 'instant';
+          root.dataset.theme = s.theme || 'dark';
+          root.dataset.scale = s.uiScale || 'default';
+          root.dataset.panels = s.solidPanels ? 'solid' : 'glass';
+        } catch (e) {
+          document.documentElement.dataset.motion = 'full';
+          document.documentElement.dataset.speed = 'instant';
+        }
+      })();
+    </script>
   </head>
 
   <body>

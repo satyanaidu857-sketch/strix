@@ -127,7 +127,7 @@ const strixTheme = EditorView.theme({
   '&': {
     color: 'var(--text)',
     backgroundColor: 'transparent',
-    fontSize: '15.5px',
+    fontSize: 'var(--editor-font, 15.5px)',
     height: '100%',
   },
   '.cm-scroller': {
