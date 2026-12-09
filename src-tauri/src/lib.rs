@@ -59,8 +59,8 @@ fn walk_dir(dir: &Path) -> Result<Vec<FileEntry>, String> {
 #[tauri::command]
 async fn pick_vault(app: tauri::AppHandle) -> Result<Option<String>, String> {
     let (tx, rx) = std::sync::mpsc::channel();
-    app.dialog().file().pick_folder(move |folder| {
-        let _ = tx.send(folder.map(|p| p.to_string()));
+    app.dialog().file().pick_file(move |file| {
+        let _ = tx.send(file.map(|p| p.to_string()));
     });
     rx.recv().map_err(|e| e.to_string())
 }
